@@ -535,11 +535,12 @@ function gone(c){
  sync();
 }
 const send=m=>isHost?act(me,m):(tx&&tx(m));
+const sfxT={};
 function act(s,m){
  if(!S.p[s])return;
  if(m.a==='chat'){const o={a:'chat',seat:s,name:S.p[s].name,text:String(m.text).slice(0,200)};conns.forEach(c=>c.send(o));chat(o);return}
  if(m.a==='ck'){if(DICE[m.ck]&&S.p[s]&&!S.p[s].bot){S.p[s].ck=m.ck;sync()}return}
- if(m.a==='sfx'){const x=BOARD.find(x=>x.id===m.k);if(!x)return;const o={a:'chat',seat:s,name:S.p[s].name,text:'',sfx:x.id};conns.forEach(c=>c.send(o));chat(o);return}
+ if(m.a==='sfx'){const x=BOARD.find(x=>x.id===m.k);if(!x)return;const nw=Date.now();if(nw-(sfxT[s]||0)<2900)return;sfxT[s]=nw;const o={a:'chat',seat:s,name:S.p[s].name,text:'',sfx:x.id};conns.forEach(c=>c.send(o));chat(o);return}
  if(!S.on||S.stage!=='bet'||s!==S.turn)return;
  if(['fold','check','call','raise'].includes(m.a))doAct(s,m.a,Math.floor(+m.to||0));
 }
@@ -877,10 +878,11 @@ addEventListener('pointerdown',()=>{
   for(const k in SFX)ac.decodeAudioData(Uint8Array.from(atob(SFX[k]),c=>c.charCodeAt(0)).buffer,b=>{const d=b.getChannelData(0);let i=0;while(i<d.length&&Math.abs(d[i])<.02)i++;bufs[k]={b,skip:i/b.sampleRate}})}
  ac.resume();
 });
-function play_(k){
+function play_(k,vol){
  if(!ac||muted||!bufs[k])return;const n=ac.createBufferSource();
- n.buffer=bufs[k].b;n.connect(ac.destination);n.start(0,bufs[k].skip);return n;
+ n.buffer=bufs[k].b;if(vol!=null&&vol!==1){const g=ac.createGain();g.gain.value=vol;n.connect(g);g.connect(ac.destination)}else n.connect(ac.destination);n.start(0,bufs[k].skip);return n;
 }
+const SB_VOL=.7; // soundboard volume (1 = original)
 // ---- card sounds, generated in the browser (no files needed) ----
 let NB;const nbuf=()=>{if(NB)return NB;const len=ac.sampleRate|0;NB=ac.createBuffer(1,len,ac.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;return NB};
 function burst(t,dur,f,q,gain,type,f2){
@@ -1110,7 +1112,7 @@ function renderLB(){
 try{lbStart()}catch(e){}
 function updKB(){renderLB()}
 function chat(m){
- if(m.sfx&&!sbMuted)play_(m.sfx);
+ if(m.sfx&&!sbMuted)play_(m.sfx,SB_VOL);
  const x=m.sfx&&BOARD.find(x=>x.id===m.sfx),d=document.createElement('div'),n=document.createElement('span');
  n.style.color=COL[m.seat];n.textContent=m.name+': ';d.append(n,x?iconNode(x):m.text);
  $('log').append(d);$('log').scrollTop=1e9;
@@ -1169,9 +1171,12 @@ $('fs').onclick=()=>{const d=document,e=d.documentElement,on=d.fullscreenElement
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇':'🔊'};
 const BOARD=[{id:'laugh',icon:'🤣',label:'Laugh'},{id:'hellno',icon:'',img:'data:image/jpeg;base64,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',label:'Hell naw'},{id:'bell',icon:'💀',label:'Death bell'},{id:'wheeze',icon:'😂',label:'Wheeze'},{id:'inception',icon:'😡',label:'Inception'},{id:'depres',icon:'😭',label:'Cry'},{id:'indian',icon:'💃',label:'Dance'},{id:'omg',icon:'😨',label:'Oh my god bruh'},{id:'amb',icon:'🚑',label:'Call an ambulance'},{id:'wtf',icon:'😕',label:'What the hell'},{id:'vasko',icon:'🐸',label:'Vasko'},{id:'hallelujah',icon:'😇',label:'Hallelujah'},{id:'heli',icon:'🚁',label:'Helicopter'},{id:'adios',icon:'👋',label:'Chau chau adiós'},{id:'villain',icon:'😈',label:'Villain laugh'}];
 const iconNode=x=>{if(!x.img)return document.createTextNode(x.icon);const i=document.createElement('img');i.src=x.img;i.alt=x.label;i.className='eimg';return i};
+// soundboard: 3 s lock on the whole board after any sound, plus 15 s on the sound you used
+let sbLock=0;const sbUntil=new Map();
+function sbRefresh(){const now=Date.now();document.querySelectorAll('#sounds button.sb').forEach(b=>b.disabled=now<sbLock||now<(sbUntil.get(b)||0))}
 BOARD.forEach(x=>{
  const b=document.createElement('button');b.append(iconNode(x));b.title=b.ariaLabel=x.label;b.className='sb';$('sounds').append(b);
- b.onclick=()=>{send({a:'sfx',k:x.id});b.disabled=true;setTimeout(()=>b.disabled=false,15000)};
+ b.onclick=()=>{const now=Date.now();if(now<sbLock||now<(sbUntil.get(b)||0))return;send({a:'sfx',k:x.id});sbUntil.set(b,now+15000);sbLock=now+3000;sbRefresh();setTimeout(sbRefresh,3020);setTimeout(sbRefresh,15020)};
 });
 const CATS={"😀": "😀😃😄😁😆😅😂🤣🥲😊😇🙂🙃😉😌😍🥰😘😗😙😚😋😛😜🤪😝🤑🤗🤭🤫🤔🤐🤨😐😑😶😏😒🙄😬😔😪🤤😴😷🤒🤕🤢🤮🤧🥵🥶🥴😵🤯🤠🥳😎🤓🧐😕😟🙁😮😯😲😳🥺😦😧😨😰😥😢😭😱😖😣😞😓😩😫🥱😤😡😠🤬😈👿💀☠️💩🤡👹👺👻👽👾🤖", "👍": "👍👎👌🤌🤏✌️🤞🤟🤘🤙👈👉👆👇☝️👋🤚🖐️✋🖖👏🙌👐🤲🤝🙏💪🦾🧠👀👅👄🕺💃🤦🤷🙋🙅🙆🙇", "❤️": "❤️🧡💛💚💙💜🖤🤍🤎💔💕💞💓💗💖💘💝💯💢💥💫💦💨💣💬💭💤🔥✨🌟⭐🎉🎊🏆🥇🥈🥉🎯✅❌❓❗💲", "🐶": "🐶🐱🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮🐷🐸🐵🙈🙉🙊🐔🐧🐦🐤🦆🦅🦉🦇🐺🐗🐴🦄🐝🐛🦋🐌🐞🐜🐢🐍🦖🐙🦑🦀🐠🐟🐬🐳🦈🐊🐘🦒🦘", "🍕": "🍎🍌🍉🍇🍓🍒🍑🍍🥭🥑🍅🥕🌽🌶️🥔🍞🧀🍗🍖🌭🍔🍟🍕🌮🌯🍝🍜🍣🍩🍪🎂🍰🍫🍬🍿🍺🍻🥂🍷🥃☕🧃", "🎲": "🎲🎮🕹️♟️🎰🃏🎴🎵🎶🎤🎧⚽🏀🏈⚾🎾🏓🥊🚀✈️🚗🏎️🚨⏰⌛💡💰💎🔑🎁🎈🪄🔮🧨🏁🚩🌈☀️🌙⚡❄️🌊🌍"};
 const isEmo=t=>t.length<=14&&/\p{Extended_Pictographic}/u.test(t)&&!/[\p{L}\p{N}]/u.test(t);
@@ -1246,6 +1251,23 @@ $('send').onclick=say;$('txt').onkeydown=e=>{if(e.key==='Enter')say()};
   const it={m,d,tn,b,t:null,orig:false};b.onclick=()=>setView(it,!it.orig);
   items.push(it);if(items.length>200)items.shift();show(it);
  };
+})();
+</script>
+<svg id="cbdefs" width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<filter id="cb-p" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1.0000 0.0000 0.0000 0 0  0.1200 1.0000 0.0000 0 0  0.9000 -0.7000 1.0000 0 0  0 0 0 1 0"/></filter>
+<filter id="cb-d" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1.0000 0.0000 0.0000 0 0  0.0000 1.0000 0.0000 0 0  0.8000 -0.8000 1.0000 0 0  0 0 0 1 0"/></filter>
+<filter id="cb-t" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1.0000 -0.5500 0.6000 0 0  0.0000 1.0000 0.0500 0 0  0.0000 0.0000 1.0000 0 0  0 0 0 1 0"/></filter>
+</defs></svg>
+<script>
+// ---- colorblind mode: a colour-correction filter over the whole game (remembered per browser, shared by all Neo games) ----
+(()=>{
+ const CB=[['','Off'],['p','Protanopia (red-weak)'],['d','Deuteranopia (green-weak)'],['t','Tritanopia (blue-weak)']];
+ const apply=v=>{['head','games','lobby','game','victory'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.filter=v?'url(#cb-'+v+')':''})};
+ const l=document.createElement('label');l.className='mrow';l.append('Colorblind: ');
+ const s=document.createElement('select');s.id='cbsel';s.setAttribute('aria-label','Colorblind mode');CB.forEach(([v,t])=>s.add(new Option(t,v)));
+ let v='';try{v=localStorage.cbmode||''}catch(e){}if(!CB.some(x=>x[0]===v))v='';s.value=v;apply(v);
+ s.onchange=()=>{try{localStorage.cbmode=s.value}catch(e){}apply(s.value)};
+ l.append(s);const bar=document.getElementById('bar'),snd=document.getElementById('sounds');bar.insertBefore(l,snd);
 })();
 </script>
 <footer id="legal">© 2026 Neo · Neo's Texas Hold'em · All rights reserved. Copying, redistributing or reselling this game or its code without written permission is not allowed.</footer>
